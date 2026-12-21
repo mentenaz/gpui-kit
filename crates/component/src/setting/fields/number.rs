@@ -70,10 +70,11 @@ impl SettingFieldRender for NumberField {
 
         let state_entity = window.use_keyed_state(
             SharedString::from(format!(
-                "number-state-{}-{}-{}",
+                "number-state-{}-{}-{}-{}",
                 options.page_ix(),
                 options.group_ix(),
-                options.item_ix()
+                options.item_ix(),
+                options.item_key()
             )),
             cx,
             |window, cx| {

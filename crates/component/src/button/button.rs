@@ -44,8 +44,8 @@ pub struct ButtonCustomVariant {
     foreground: Hsla,
     hover_foreground: Option<Hsla>,
     shadow: bool,
-    hover: Hsla,
-    active: Hsla,
+    hover: Option<Hsla>,
+    active: Option<Hsla>,
 }
 
 pub trait ButtonVariants: Sized {
@@ -108,8 +108,8 @@ impl ButtonCustomVariant {
             color: cx.theme().transparent,
             foreground: cx.theme().foreground,
             hover_foreground: None,
-            hover: cx.theme().transparent,
-            active: cx.theme().transparent,
+            hover: None,
+            active: None,
             shadow: false,
         }
     }
@@ -137,15 +137,17 @@ impl ButtonCustomVariant {
         self
     }
 
-    /// Set hover background color, default is transparent.
+    /// Set hover background color. Without it the hover is derived from the
+    /// base color, or is what a ghost button shows when that is transparent.
     pub fn hover(mut self, color: Hsla) -> Self {
-        self.hover = color;
+        self.hover = Some(color);
         self
     }
 
-    /// Set active background color, default is transparent.
+    /// Set active background color. Without it the pressed color is derived
+    /// like the hover, a little stronger.
     pub fn active(mut self, color: Hsla) -> Self {
-        self.active = color;
+        self.active = Some(color);
         self
     }
 
@@ -154,7 +156,35 @@ impl ButtonCustomVariant {
         self.shadow = shadow;
         self
     }
+
+    fn hover_color(&self, cx: &App) -> Hsla {
+        self.hover.unwrap_or_else(|| {
+            let theme = cx.theme();
+            if self.color.a < TRANSPARENT_BELOW {
+                if theme.mode.is_dark() {
+                    theme.secondary.lighten(0.1).opacity(0.8)
+                } else {
+                    theme.secondary.darken(0.1).opacity(0.8)
+                }
+            } else {
+                self.color.opacity(0.3)
+            }
+        })
+    }
+
+    fn active_color(&self, cx: &App) -> Hsla {
+        self.active.unwrap_or_else(|| {
+            if self.color.a < TRANSPARENT_BELOW {
+                cx.theme().tokens.secondary_active.color
+            } else {
+                self.color.opacity(0.4)
+            }
+        })
+    }
 }
+
+/// A color with less alpha than this counts as transparent.
+const TRANSPARENT_BELOW: f32 = 0.05;
 
 /// The variant of the Button.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -1028,16 +1058,10 @@ impl ButtonVariant {
     fn outline_background(&self, state: ButtonStyleState, cx: &mut App) -> Background {
         match (self, state) {
             (Self::Default, ButtonStyleState::Normal) => cx.theme().input_background().into(),
-            (Self::Default, ButtonStyleState::Hovered) => cx
-                .theme()
-                .input
-                .mix_oklab(cx.theme().transparent, 0.5)
-                .into(),
-            (Self::Default, ButtonStyleState::Active) => cx
-                .theme()
-                .input
-                .mix_oklab(cx.theme().transparent, 0.7)
-                .into(),
+            // The theme's own hover and pressed colors: a mix of the input color
+            // with transparent is hardly different from the resting color.
+            (Self::Default, ButtonStyleState::Hovered) => cx.theme().tokens.button_hover.into(),
+            (Self::Default, ButtonStyleState::Active) => cx.theme().tokens.button_active.into(),
             (Self::Primary, ButtonStyleState::Normal) => {
                 cx.theme().tokens.primary.background.opacity(0.1)
             }
@@ -1292,7 +1316,7 @@ impl ButtonVariant {
                     cx.theme().tokens.button_info_hover.into()
                 }
             }
-            Self::Custom(colors) => colors.hover.into(),
+            Self::Custom(colors) => colors.hover_color(cx).into(),
             Self::Ghost => {
                 let accent: Background = cx.theme().tokens.accent.into();
                 if cx.theme().mode.is_dark() {
@@ -1378,7 +1402,7 @@ impl ButtonVariant {
                     cx.theme().tokens.button_info_active.into()
                 }
             }
-            Self::Custom(colors) => colors.active.into(),
+            Self::Custom(colors) => colors.active_color(cx).into(),
             Self::Link => cx.theme().transparent.into(),
             Self::Text => cx.theme().transparent.into(),
         };
@@ -1421,7 +1445,7 @@ impl ButtonVariant {
             Self::Info => cx.theme().tokens.button_info_active.into(),
             Self::Link => cx.theme().transparent.into(),
             Self::Text => cx.theme().transparent.into(),
-            Self::Custom(colors) => colors.active.into(),
+            Self::Custom(colors) => colors.active_color(cx).into(),
         };
 
         let border = self.border_color(outline, cx);

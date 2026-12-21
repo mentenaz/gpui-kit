@@ -342,6 +342,7 @@ impl SettingItem {
                     field,
                     ..
                 } => {
+                    let title_key = title.clone();
                     let layout = if options.layout().is_vertical() {
                         Axis::Vertical
                     } else {
@@ -382,13 +383,18 @@ impl SettingItem {
                                     )
                                 }),
                         )
-                        .child(div().id("field").child(Self::render_field(
-                            title,
-                            field,
-                            options.with_layout(layout).with_disabled(disabled),
-                            window,
-                            cx,
-                        )))
+                        .child(
+                            div().id("field").child(Self::render_field(
+                                title,
+                                field,
+                                options
+                                    .with_layout(layout)
+                                    .with_disabled(disabled)
+                                    .with_item_key(&title_key),
+                                window,
+                                cx,
+                            )),
+                        )
                         .into_any_element()
                 }
                 SettingItem::Element {

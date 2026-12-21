@@ -105,3 +105,13 @@ icons/window-close.svg
 icons/window-maximize.svg
 icons/window-minimize.svg
 icons/window-restore.svg
+icons/compass.svg
+icons/Demo.svg
+icons/DotNet_NBG.svg
+icons/Forge_Cockpit2.svg
+icons/Helm.svg
+icons/NodeJS.svg
+icons/Python.svg
+icons/database.svg
+icons/git.svg
+icons/home.svg

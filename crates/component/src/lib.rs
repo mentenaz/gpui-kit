@@ -82,6 +82,7 @@ pub mod message_scroller;
 pub mod native_menu;
 pub mod notification;
 pub mod pagination;
+pub mod panel_header;
 pub mod plot;
 pub mod popover;
 pub mod progress;
@@ -167,6 +168,25 @@ pub fn init(cx: &mut App) {
     menu::init(cx);
     table::init(cx);
     tooltip::init(cx);
+}
+
+/// Registers the library's key bindings again.
+///
+/// For a host that manages its own keymap and reloads it with
+/// `cx.clear_key_bindings()`, which also removes the bindings made by [`init`].
+/// Call it after every such reload.
+pub fn rebind_default_keys(cx: &mut App) {
+    #[cfg(any(feature = "inspector", debug_assertions))]
+    inspector::bind_keys(cx);
+    gpui_base::init(cx);
+    diff::init(cx);
+    date_picker::init(cx);
+    dialog::init(cx);
+    list::init(cx);
+    command::init(cx);
+    carousel::init(cx);
+    menu::init(cx);
+    table::init(cx);
 }
 
 #[inline]

@@ -3593,6 +3593,8 @@ where
                     }),
                 )
                 .on_click(cx.listener(move |this, e, window, cx| {
+                    // Arrow keys act on the focused table, so a click has to focus it.
+                    window.focus(&this.focus_handle, cx);
                     this.on_row_left_click(e, row_ix, window, cx);
                 }))
                 .into_any_element()

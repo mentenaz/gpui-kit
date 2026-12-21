@@ -18,8 +18,8 @@ use crate::{
 };
 
 use super::{
-    AXIS_GAP, ChartAppear, MAX_BAND_WIDTH, TickFormat, TooltipContent, VALUE_AXIS_GAP,
-    build_band_labels, caller_id, format_tick, labeled_items, value_axis_gap,
+    AXIS_GAP, ChartAppear, MAX_BAND_WIDTH, TickFormat, TooltipContent, VALUE_AXIS_GAP, caller_id,
+    format_tick, labeled_items, value_axis_gap,
 };
 
 /// How much the bars away from the hovered one fade, as a share of their opacity.
@@ -49,6 +49,7 @@ where
     fill_gradient:
         Option<Rc<dyn Fn(&T, RangeInclusive<f32>, &dyn Fn(f32) -> f32) -> [LinearColorStop; 2]>>,
     tick_margin: usize,
+    band_label: Option<Rc<dyn Fn(&T) -> SharedString>>,
     label: Option<Rc<dyn Fn(&T) -> SharedString>>,
     label_color: Option<Rc<dyn Fn(&T) -> Hsla>>,
     label_axis: bool,
@@ -98,6 +99,7 @@ where
             fill: None,
             fill_gradient: None,
             tick_margin: 1,
+            band_label: None,
             label: None,
             label_color: None,
             label_axis: true,
@@ -324,6 +326,17 @@ where
 
     pub fn tick_margin(mut self, tick_margin: usize) -> Self {
         self.tick_margin = tick_margin;
+        self
+    }
+
+    /// Set the text drawn on the band axis for each datum, instead of the band
+    /// value. The band value has to be unique per bar, so it is often a long
+    /// identity, such as a file path, that the axis should show a short form of.
+    pub fn band_label<S>(mut self, band_label: impl Fn(&T) -> S + 'static) -> Self
+    where
+        S: Into<SharedString> + 'static,
+    {
+        self.band_label = Some(Rc::new(move |t| band_label(t).into()));
         self
     }
 
@@ -708,7 +721,10 @@ where
             self.data
                 .iter()
                 .map(|v| {
-                    let s: SharedString = band_fn(v).into();
+                    let s = self
+                        .band_label
+                        .as_ref()
+                        .map_or_else(|| band_fn(v).into(), |f| f(v));
                     measure_text_width(&s, font_size, window)
                 })
                 .fold(0f32, f32::max)
@@ -875,7 +891,9 @@ where
 
                             Some(
                                 Text::new(
-                                    band_fn(d).into(),
+                                    self.band_label
+                                        .as_ref()
+                                        .map_or_else(|| band_fn(d).into(), |f| f(d)),
                                     point(px(band_x + band_offset + band_width / 2.), px(label_y)),
                                     cx.theme().muted_foreground,
                                 )
@@ -886,14 +904,27 @@ where
                     PlotLabel::new(labels).paint(&bounds, window, cx);
                 }
                 BarAlignment::Left | BarAlignment::Right => {
-                    let labels = build_band_labels(
-                        &self.data,
-                        band_fn.as_ref(),
-                        &band_scale,
-                        band_width,
-                        &labeled_items(self.band_slots(), self.band_tick_count, self.tick_margin),
-                        cx.theme().muted_foreground,
-                    );
+                    // Not `build_band_labels`: the text may be `band_label`'s.
+                    let labeled =
+                        labeled_items(self.band_slots(), self.band_tick_count, self.tick_margin);
+                    let labels: Vec<AxisText> = self
+                        .data
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| labeled[*i])
+                        .filter_map(|(_, d)| {
+                            let band_y = band_scale.tick(&band_fn(d))?;
+                            let text = self
+                                .band_label
+                                .as_ref()
+                                .map_or_else(|| band_fn(d).into(), |f| f(d));
+                            Some(AxisText::new(
+                                text,
+                                px(band_y + band_width / 2.),
+                                cx.theme().muted_foreground,
+                            ))
+                        })
+                        .collect();
                     let (side, align) = if matches!(alignment, BarAlignment::Left) {
                         (AxisLabelSide::Start, TextAlign::Right)
                     } else {

@@ -30,6 +30,7 @@ pub struct SettingPage {
     pub(super) default_open: bool,
     pub(super) title: SharedString,
     pub(super) title_suffix: Option<Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>>,
+    pub(super) sidebar_badge: Option<Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>>,
     pub(super) description: Option<SharedString>,
     pub(super) groups: Vec<SettingGroup>,
     pub(super) header_style: StyleRefinement,
@@ -43,6 +44,7 @@ impl SettingPage {
             default_open: false,
             title: title.into(),
             title_suffix: None,
+            sidebar_badge: None,
             description: None,
             groups: Vec::new(),
             header_style: StyleRefinement::default(),
@@ -55,9 +57,20 @@ impl SettingPage {
         self
     }
 
-    /// Set a custom element to render after the title in the page header.
-    ///
-    /// For example, an info icon button that opens the help documentation.
+    /// Set a custom element to show beside the page in the sidebar, such as a
+    /// count badge.
+    pub fn sidebar_badge<F, E>(mut self, badge: F) -> Self
+    where
+        E: IntoElement,
+        F: Fn(&mut Window, &mut App) -> E + 'static,
+    {
+        self.sidebar_badge = Some(Rc::new(move |window, cx| {
+            badge(window, cx).into_any_element()
+        }));
+        self
+    }
+
+    /// Set a custom element to render after the page's title.
     pub fn title_suffix<F, E>(mut self, suffix: F) -> Self
     where
         E: IntoElement,

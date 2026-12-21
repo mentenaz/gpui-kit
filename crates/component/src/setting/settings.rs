@@ -47,6 +47,8 @@ pub struct Settings {
     sidebar_size_range: Range<Pixels>,
     sidebar_style: StyleRefinement,
     default_selected_index: SelectIndex,
+    /// A request to show page `page_ix`, as `(request_number, page_ix)`.
+    page_request: Option<(usize, usize)>,
     header_style: StyleRefinement,
     searchable: bool,
     state: Option<Entity<SettingsState>>,
@@ -65,6 +67,7 @@ impl Settings {
             sidebar_size_range: px(160.0)..px(360.0),
             sidebar_style: StyleRefinement::default(),
             default_selected_index: SelectIndex::default(),
+            page_request: None,
             header_style: StyleRefinement::default(),
             searchable: true,
             state: None,
@@ -137,6 +140,14 @@ impl Settings {
     /// Not used with [`Settings::state`]: select the page on the state instead.
     pub fn default_selected_index(mut self, index: SelectIndex) -> Self {
         self.default_selected_index = index;
+        self
+    }
+
+    /// Shows page `page_ix` when `request` carries a request number not applied
+    /// before. Pass the same request again on every render: it is applied once,
+    /// and the sidebar keeps working afterwards.
+    pub fn select_page(mut self, request: Option<(usize, usize)>) -> Self {
+        self.page_request = request;
         self
     }
 
@@ -288,6 +299,9 @@ impl Settings {
                 .default_open(page.default_open)
                 .request_open(unfold_page == Some(page_ix))
                 .active(is_page_active)
+                .when_some(page.sidebar_badge.clone(), |this, badge| {
+                    this.suffix(move |window, cx| badge(window, cx))
+                })
                 .on_click({
                     let state = state.clone();
                     move |_, _, cx| {
@@ -535,6 +549,8 @@ impl SettingsFilter {
 /// field.
 pub struct SettingsState {
     pub(super) selected_index: SelectIndex,
+    /// The request number of the last `Settings::select_page` applied.
+    applied_page_request: Option<usize>,
     /// If set, defer scrolling to this group index after rendering.
     pub(super) deferred_scroll_group_ix: Option<usize>,
     pub(super) search_input: Entity<InputState>,
@@ -591,6 +607,7 @@ impl SettingsState {
         })];
 
         Self {
+            applied_page_request: None,
             search_input,
             searchable: true,
             menu_focus_handles: Vec::new(),
@@ -767,6 +784,10 @@ pub struct RenderOptions {
     page_ix: usize,
     group_ix: usize,
     item_ix: usize,
+    /// Identifies the item by its title. A field keys its cached state on this
+    /// too: a group built conditionally can put unrelated items at one index,
+    /// which would otherwise share an input and its change handler.
+    item_key: u64,
     size: Size,
     group_variant: GroupBoxVariant,
     layout: Axis,
@@ -779,6 +800,7 @@ impl RenderOptions {
             page_ix: 0,
             group_ix: 0,
             item_ix: 0,
+            item_key: 0,
             size: Size::default(),
             group_variant: GroupBoxVariant::default(),
             layout: Axis::Horizontal,
@@ -829,6 +851,18 @@ impl RenderOptions {
         self.group_ix
     }
 
+    /// A number that identifies the current item by its title.
+    pub fn item_key(&self) -> u64 {
+        self.item_key
+    }
+
+    pub(super) fn with_item_key(mut self, title: &str) -> Self {
+        let mut hasher = std::hash::DefaultHasher::new();
+        std::hash::Hash::hash(title, &mut hasher);
+        self.item_key = std::hash::Hasher::finish(&hasher);
+        self
+    }
+
     pub fn item_ix(&self) -> usize {
         self.item_ix
     }
@@ -872,6 +906,19 @@ impl RenderOnce for Settings {
                 SettingsState::with_selected_index(self.default_selected_index, window, cx)
             }),
         };
+
+        if let Some((request, page_ix)) = self.page_request {
+            state.update(cx, |state, cx| {
+                if state.applied_page_request != Some(request) {
+                    state.applied_page_request = Some(request);
+                    let index = SelectIndex {
+                        page_ix,
+                        group_ix: None,
+                    };
+                    state.set_selected_index(index, cx);
+                }
+            });
+        }
 
         let pending = self.pending_reveal(&state, window, cx);
 

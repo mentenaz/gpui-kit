@@ -231,6 +231,8 @@ fn default_mono_font_family() -> SharedString {
         "Menlo".into()
     } else if cfg!(target_os = "windows") {
         "Consolas".into()
+    } else if cfg!(target_os = "android") {
+        "Droid Sans Mono".into()
     } else {
         "DejaVu Sans Mono".into()
     }
