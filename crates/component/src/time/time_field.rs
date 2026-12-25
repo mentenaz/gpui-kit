@@ -1,6 +1,3 @@
-#[cfg(not(feature = "gpui-fast"))]
-use std::sync::Arc;
-
 use gpui::{
     App, ElementId, Entity, Focusable as _, FontFeatures, IntoElement, ParentElement as _,
     RenderOnce, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
@@ -17,14 +14,9 @@ pub use gpui_base::{HourCycle, TimeFieldEvent, TimeFieldState, TimePrecision, Ti
 /// Digits of equal width (OpenType `tnum`), so a value that changes while it
 /// is edited keeps its width instead of shifting with each digit.
 pub(crate) fn tabular_figures() -> FontFeatures {
-    #[cfg(feature = "gpui-fast")]
-    {
-        FontFeatures::new([(gpui::FontFeatureTag::expect_valid(*b"tnum"), 1)])
-    }
-    #[cfg(not(feature = "gpui-fast"))]
-    {
-        FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
-    }
+    // Deserialized because this is the one way to build it that every GPUI
+    // version offers: the newer ones keep the field private.
+    serde_json::from_value(serde_json::json!({ "tnum": 1 })).unwrap_or_default()
 }
 
 /// Both period labels stacked in one grid cell, the inactive one transparent,
